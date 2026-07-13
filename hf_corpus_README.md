@@ -15,7 +15,7 @@ canonical eval corpus for the vocence KOTH subnet). Text-only — no audio, no m
 scores.
 
 - Paired audio + judge outputs:
-  [concil859856/vocence_eval_clips](https://huggingface.co/datasets/concil859856/vocence_eval_clips)
+  [vocence/vocence_eval_clips](https://huggingface.co/datasets/vocence/vocence_eval_clips)
 - Scoring code and full methodology:
   [concil859856/vocencearena](https://github.com/concil859856/vocencearena)
 - The schema below matches `vocencebench.Sample`

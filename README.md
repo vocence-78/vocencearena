@@ -11,10 +11,10 @@ not just reading text aloud.
 `results/report.html` (interactive charts — open in a browser)
 
 **Raw data:** the 1,400 generated audio clips + per-clip judge outputs are published as
-[`concil859856/vocence_eval_clips`](https://huggingface.co/datasets/concil859856/vocence_eval_clips)
+[`vocence/vocence_eval_clips`](https://huggingface.co/datasets/vocence/vocence_eval_clips)
 on HuggingFace; the prompt corpus (both the full 496-prompt pool and the 200-item
 balanced subset scored here) is published separately as
-[`concil859856/vocence_eval_corpus`](https://huggingface.co/datasets/concil859856/vocence_eval_corpus).
+[`vocence/vocence_eval_corpus`](https://huggingface.co/datasets/vocence/vocence_eval_corpus).
 This repo holds the code and the aggregated results/reports.
 
 ## Methodology
