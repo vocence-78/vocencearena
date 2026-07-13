@@ -38,6 +38,13 @@ corrected) turns the pairwise results into the final per-model rating.
 
 See `results/model_analysis.md` for the full walkthrough with real examples.
 
+All probes, the judge, and the aggregation math (geometric composite, dynamic margin,
+paired bootstrap) come from
+[`vocencebench`](https://pypi.org/project/vocencebench/) (`pip install vocencebench`;
+source at [vocence-78/vocencebench](https://github.com/vocence-78/vocencebench)),
+published separately so the scoring library can be reused outside this benchmark —
+see its own repo for the full methodology writeup.
+
 ## Reproducing
 
 ```
