@@ -1,0 +1,993 @@
+\documentclass[11pt]{article}
+
+% ---------------------------------------------------------------------------
+% VocenceBench: arXiv preprint
+% ---------------------------------------------------------------------------
+\usepackage[margin=1in]{geometry}
+\usepackage{mathptmx}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,mathtools}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{float}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds}
+\usepackage[hidelinks,colorlinks=true,linkcolor=blue!55!black,citecolor=blue!55!black,urlcolor=blue!55!black]{hyperref}
+
+\captionsetup{font=small,labelfont=bf}
+\setlength{\parskip}{2pt}
+
+\newcommand{\bench}{\textsc{VocenceBench}}
+\newcommand{\arena}{\textsc{VocenceArena}}
+\newcommand{\ind}[1]{\mathbf{1}\!\left[#1\right]}
+
+\title{\bench: A Reproducible, Non-Compensatory Evaluation Framework\\
+for Prompt-Controllable Text-to-Speech}
+
+\author{%
+Vocence Research\\
+\small\texttt{https://github.com/vocence-78} \quad \texttt{https://huggingface.co/vocence}%
+}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Prompt-controllable text-to-speech (PromptTTS) systems synthesize speech from two
+inputs: a script to be read and a natural-language \emph{voice instruction}
+describing the desired speaker and delivery. Evaluating such systems requires
+answering two orthogonal questions simultaneously---\emph{did the system follow the
+instruction?} and \emph{does the result sound human?}---and common practice, a single
+weighted average over sub-scores, allows strength on either question to mask outright
+failure on the other. We present \bench, an open evaluation framework that scores
+instruction adherence with deterministic per-trait probes, naturalness with a
+position-debiased pairwise audio-LLM judge, and intelligibility with a hard
+transcription gate, then combines the per-item scores with a non-compensatory
+geometric composite. System comparisons are decided by a fixed-seed paired-bootstrap
+lower confidence bound against a dynamic margin, and multi-system rankings by a
+Bradley--Terry fit over per-item composite wins, making every ranking decision
+deterministic, reproducible, and resistant to single-dimension over-optimization.
+Using this framework we conduct \arena, a study of seven contemporary PromptTTS
+systems---three closed APIs (OpenAI, Google Gemini, ElevenLabs) and four open-weight
+models (VoxCPM2, Qwen3-TTS, Maya1, Parler-TTS)---on a 200-item balanced,
+trait-controlled corpus, totalling 1{,}251 generated clips and 3{,}306 pairwise
+naturalness judgments. The study surfaces phenomena that a compensatory metric would
+hide: two pairs of systems rank in the \emph{opposite} order of their own head-to-head
+naturalness outcomes because of accent adherence; a popular open-weight model fails
+the intelligibility gate on 30.5\% of items due to a degenerate generation loop; and
+opponent-strength-corrected ratings reverse a raw mean-score ordering. We also
+quantify measurement artifacts of classifier-based probes (an ``emotion attractor''
+and a systematic accent-label collapse) and discuss their implications. All code, the
+corpus, the audio, every per-clip judgment, and the full analysis are released
+publicly.
+\end{abstract}
+
+% ===========================================================================
+\section{Introduction}
+\label{sec:intro}
+
+Text-to-speech has moved past the question of whether synthetic speech is
+intelligible, and increasingly past the question of whether it is natural. The
+frontier is \emph{controllability}: systems such as PromptTTS~\cite{guo2023prompttts},
+InstructTTS~\cite{yang2024instructtts}, and Parler-TTS~\cite{lyth2024parler} accept a
+free-form natural-language description of the desired voice---
+\begin{quote}\small\itshape
+``I need the voice of a 78-year-old Indian man who is furious, speaking rapidly in a
+deep, serious tone at a regular volume.''
+\end{quote}
+---and are expected to realize \emph{all} of it: the age, the accent, the emotion, the
+pace, the pitch, the register, while reading an arbitrary script correctly and
+sounding like a person.
+
+Evaluating such systems is structurally harder than evaluating plain TTS, for three
+reasons.
+
+\textbf{(1) Adherence and naturalness are orthogonal, and each can hide the other.}
+A system can match every requested trait while sounding robotic, or produce lovely
+audio in a voice that ignores the instruction. Any \emph{compensatory} aggregate---a
+weighted arithmetic mean being the canonical example---permits a high score on one
+axis to buy back a failure on the other. Worse, when one facet is graded on a
+generous absolute scale and another is a zero-sum preference, the weighted sum is
+dominated by whichever facet has the larger variance, not the one that matters.
+
+\textbf{(2) The evaluation must not leak the answer.} If the script itself says
+\emph{``she said angrily,''} a text-facing judge can award the emotion without the
+audio ever sounding angry. Corpus construction must actively prevent textual leakage
+of every scored trait.
+
+\textbf{(3) In incentivized settings, the metric is the target.} We built \bench{}
+in part to serve as the scoring function of an open, decentralized model competition,
+where independent verifiers must compute \emph{bit-identical} rankings from public
+data and participants are financially motivated to over-optimize any exploitable
+dimension. This imposes requirements rarely met by existing TTS evaluations:
+determinism (fixed seeds everywhere randomness appears), conservatism (no winner
+declared on statistically fragile margins), and non-compensation (no single
+dimension, however optimized, can carry a defective clip).
+
+\bench{} addresses these constraints with a pipeline
+(Figure~\ref{fig:pipeline}) whose components are individually standard but whose
+composition is, to our knowledge, novel in TTS evaluation: deterministic per-trait
+\emph{probes} for objective adherence; a position-debiased pairwise audio-LLM judge
+for naturalness; a hard intelligibility \emph{gate}; a per-item \emph{geometric}
+composite; a fixed-seed paired-bootstrap decision rule with a dynamic margin; and a
+Bradley--Terry~\cite{bradley1952rank} fit over per-item composite wins for global
+ranking.
+
+Our contributions are:
+\begin{enumerate}[leftmargin=1.4em,itemsep=1pt]
+\item \textbf{A framework} (\S\ref{sec:framework}) that scores PromptTTS systems
+  non-compensatorily and deterministically, with explicit anti-gaming properties,
+  released as the \texttt{vocencebench} Python package.
+\item \textbf{A corpus methodology} (\S\ref{sec:corpus}) that pairs deterministic
+  balanced trait sampling with LLM-authored instructions and scripts, under a strict
+  no-leakage constraint, frozen and content-hash-pinned for reproducibility.
+\item \textbf{\arena{}} (\S\ref{sec:arena}--\ref{sec:results}), a seven-system study
+  (1{,}251 clips, 3{,}306 pairwise judgments) that demonstrates the framework's
+  discriminative power and surfaces rank inversions invisible to compensatory
+  metrics.
+\item \textbf{A measurement-artifact analysis} (\S\ref{sec:artifacts}) quantifying
+  systematic biases of classifier-based probes---findings that apply to any
+  evaluation using off-the-shelf audio classifiers as judges.
+\end{enumerate}
+
+% ===========================================================================
+\section{Related Work}
+\label{sec:related}
+
+\textbf{Prompt-controllable TTS.} PromptTTS~\cite{guo2023prompttts} introduced
+style control through textual descriptions over five style factors;
+InstructTTS~\cite{yang2024instructtts} extended free-form style prompts to expressive
+synthesis in a discrete latent space; Parler-TTS~\cite{lyth2024parler} scaled
+description-conditioned training with synthetic annotations. Commercial systems
+(OpenAI's steerable TTS voices, Google's Gemini native speech generation, ElevenLabs'
+voice design) now expose the same interface. Evaluation in these papers is largely
+MOS-based with per-factor accuracy on held-out enumerations; none combine adherence
+and naturalness into a decision-grade ranking.
+
+\textbf{TTS evaluation.} Mean Opinion Score and its comparative variant CMOS remain
+the de facto standard but are expensive, non-reproducible, and known to compress at
+the top of the quality range. TTSDS~\cite{minixhofer2024ttsds} measures distributional
+distance to real speech across factors; it targets naturalness, not instruction
+adherence. EmergentTTS-Eval~\cite{manku2025emergenttts} uses a model-as-judge over
+prosodically complex scripts, and TTS Arena~\cite{ttsarena2024} crowdsources pairwise
+preferences ranked by an Elo-style system; both again rank a single perceptual axis.
+\bench{} differs in evaluating the \emph{joint} objective---adherence \emph{and}
+naturalness \emph{and} intelligibility---with an aggregation designed so that no
+single axis dominates.
+
+\textbf{LLM-as-judge.} Zheng et al.~\cite{zheng2023judging} established both the
+promise and the pathologies of LLM judges, most relevantly \emph{position bias} in
+pairwise comparison. Our protocol adopts their strongest mitigation---every
+comparison is run in both presentation orders and inconsistent verdicts are forced to
+ties---and we report the measured inconsistency rate (15.0\%) on synthetic speech
+(\S\ref{sec:naturalness}).
+
+\textbf{Paired comparison and ranking.} The Bradley--Terry
+model~\cite{bradley1952rank}, its maximum-likelihood treatment dating to
+Zermelo~\cite{zermelo1929}, and the MM algorithm of Hunter~\cite{hunter2004mm}
+underlie modern preference leaderboards such as Chatbot
+Arena~\cite{chiang2024chatbot}; Elo~\cite{elo1978} is its online approximation. We
+apply BT not to raw preferences but to \emph{per-item composite wins}, so the global
+ranking inherits the non-compensatory semantics of the per-item score
+(\S\ref{sec:bt}).
+
+\textbf{Non-compensatory aggregation.} Geometric aggregation of desirabilities
+traces to Derringer and Suich~\cite{derringer1980} in industrial quality
+optimization: the geometric mean of $[0,1]$ desirabilities is driven toward zero by
+any single near-zero component, encoding ``all requirements matter.'' We import this
+into TTS evaluation and pair it with a hard gate, which is the limiting case of a
+veto threshold.
+
+% ===========================================================================
+\section{The \bench{} Framework}
+\label{sec:framework}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  font=\small,
+  box/.style={draw, rounded corners=2pt, align=center, inner sep=5pt, minimum height=9mm, fill=blue!4},
+  gate/.style={box, fill=red!6},
+  agg/.style={box, fill=green!7},
+  arr/.style={-{Stealth[length=2.2mm]}, thick, gray!60!black},
+  lbl/.style={font=\scriptsize\itshape, text=gray!40!black}
+]
+\node[box] (corpus) {Frozen corpus\\ \scriptsize 496 items, sha256-pinned};
+\node[box, right=9mm of corpus] (gen) {Per-system\\generation\\ \scriptsize 1{,}251 clips};
+\node[gate, right=9mm of gen, yshift=15mm] (gatebox) {Intelligibility gate\\ \scriptsize STT $\to$ WER $\le \tau$};
+\node[box, right=9mm of gen] (probes) {Trait probes\\ \scriptsize 7 objective + tone};
+\node[box, right=9mm of gen, yshift=-15mm] (judge) {Pairwise naturalness\\ \scriptsize order-swapped judge};
+\node[agg, right=9mm of probes] (comp) {Geometric\\composite $S$\\ \scriptsize per item, gated};
+\node[agg, right=9mm of comp, yshift=8mm] (duel) {Paired-bootstrap\\LCB vs.\ margin\\ \scriptsize per system pair};
+\node[agg, right=9mm of comp, yshift=-8mm] (bt) {Bradley--Terry\\over item wins\\ \scriptsize global ranking};
+\draw[arr] (corpus) -- (gen);
+\draw[arr] (gen) -- (gatebox);
+\draw[arr] (gen) -- (probes);
+\draw[arr] (gen) -- (judge);
+\draw[arr] (gatebox) -- (comp);
+\draw[arr] (probes) -- (comp);
+\draw[arr] (judge) -- (comp);
+\draw[arr] (comp) -- (duel);
+\draw[arr] (comp) -- (bt);
+\end{tikzpicture}
+\caption{The \bench{} pipeline. Absolute facets (gate, probes) are computed once per
+clip; only naturalness is pairwise. Per-item scores combine into a gated geometric
+composite; pairwise decisions and the global ranking are both derived from per-item
+composites, deterministically.}
+\label{fig:pipeline}
+\end{figure}
+
+\subsection{Design principles}
+\label{sec:principles}
+
+\begin{description}[leftmargin=1.4em, itemsep=1pt]
+\item[P1 --- Separate the orthogonal questions.] Adherence is scored per trait,
+absolutely and independently per clip; naturalness is scored comparatively per pair.
+The two are never averaged into each other before the final composite.
+\item[P2 --- Non-compensation.] Per-item aggregation is a geometric mean over
+desirabilities with a hard intelligibility veto: excellence anywhere cannot buy back
+failure anywhere else.
+\item[P3 --- Determinism.] Every stochastic component is seeded and pinned: the
+corpus is content-hashed; judges run at temperature $0$; the bootstrap and BT
+confidence intervals use a fixed seed. Two independent parties evaluating the same
+audio obtain identical rankings.
+\item[P4 --- Bias-hardened judging.] Every pairwise judgment is elicited in both
+presentation orders; disagreement between orders is recorded and forced to a tie.
+\item[P5 --- Conservative decisions.] A system is declared better than another only
+when the lower confidence bound of its paired per-item advantage exceeds a margin
+that scales with the incumbent's remaining headroom.
+\item[P6 --- Extensibility at marginal cost.] Absolute facets are cached per clip, so
+adding an $(n{+}1)$-th system to an $n$-system study costs one generation pass plus
+$n$ new pairwise runs---no recomputation of existing scores.
+\end{description}
+
+\subsection{Corpus construction}
+\label{sec:corpus}
+
+Each corpus item is a triple: a \emph{script} (the text to read), an
+\emph{instruction} (a fluent description of the target voice), and a structured
+\emph{trait specification} over eight dimensions---age (numeric, years), gender,
+emotion (8 classes), pitch, loudness, pace (3-level ordinal scales), accent (5
+classes), and tone (8 classes). Construction is a deterministic-then-generative
+two-stage process:
+
+\textbf{Stage 1: balanced deterministic trait sampling.} For $n$ items, each trait's
+value sequence is drawn from an independently shuffled \emph{balanced deck} (each
+value replicated $\lceil n/k \rceil$ times and shuffled with a fixed seed), so every
+value receives near-uniform coverage while cross-trait combinations remain
+uncorrelated. Reading difficulty is sampled from a fixed mix (35\% easy / 40\% normal
+/ 25\% hard); \emph{hard} items contain content that stresses text normalization and
+articulation---currency amounts, dates, URLs, alphanumeric codes, tongue twisters,
+nested clauses.
+
+\textbf{Stage 2: LLM authoring under a no-leakage constraint.} For each sampled
+specification, an LLM writes (i) one flowing instruction that weaves in \emph{all}
+eight attributes as a person would actually phrase the request (never a checklist),
+and (ii) a script that suits the persona but is \emph{forbidden from naming any
+trait in words}. The resulting 496 items were frozen to a single JSONL file and
+pinned by SHA-256 content hash: because the authoring step is stochastic, the frozen
+artifact---not the generator---is the reproducible object.
+
+For the study in \S\ref{sec:arena} we select a 200-item subset by a deterministic
+greedy-balance sampler that repeatedly picks the remaining item minimizing worst-case
+imbalance across gender ($100/100$ exactly), difficulty ($67/67/66$), age band, and
+the remaining traits. The subset is restricted to adult voices ($\ge$18) because one
+commercial system's voice-design endpoint refuses descriptions of minors, and a
+shared item set across all systems is non-negotiable for paired analysis.
+
+\subsection{Intelligibility gate}
+\label{sec:gate}
+
+Let $r$ be the reference script and $h$ the transcript of a clip produced by a
+speech recognizer. With $\mathrm{WER}(h,r)$ the word error rate under lowercased,
+punctuation-stripped normalization, each clip receives
+\begin{equation}
+g \;=\; \ind{\mathrm{WER}(h, r) \le \tau}, \qquad \tau = 0.15 .
+\end{equation}
+$g$ is a \emph{hard gate}: as shown below it multiplies the composite, so an
+unintelligible clip scores zero regardless of every other quality.
+
+The choice of recognizer matters more than is usually acknowledged. Whisper
+\cite{radford2023whisper} transcribes spoken numerals, URLs, and currency
+\emph{phonetically} (``https slash slash \ldots'', ``four ninety-nine'') rather than
+in the written form the reference uses---exactly on the \emph{hard} corpus items
+designed to stress normalization---which inflates WER on correct audio. We therefore
+use an audio-LLM transcriber (Gemini, temperature $0$) instructed to produce
+standard written formatting; on two representative hard items this reduced WER from
+$1.10$ to $0.14$ and $0.22$ to $0.13$ on audio a human judges correct. The framework
+accepts any transcriber callable; the choice is recorded as part of the evaluation
+configuration.
+
+\subsection{Trait adherence probes}
+\label{sec:probes}
+
+Objective traits are scored by deterministic \emph{probes}, one per trait, each
+mapping (clip, requested value) to a desirability $d \in [0,1]$:
+
+\begin{itemize}[leftmargin=1.4em,itemsep=1pt]
+\item \textbf{Acoustic probes} (no learned model): pace as voiced words/second,
+loudness as RMS dBFS, pitch as median voiced $F_0$ (pYIN), each bucketed to the
+requested 3-level scale with ordinal partial credit: exact bucket $=1.0$, adjacent
+$=0.5$, otherwise $0$.
+\item \textbf{Classifier probes}: gender, emotion, and accent via published
+audio-classification checkpoints\footnote{Gender:
+\texttt{alefiury/wav2vec2-large-xlsr-53-gender-recognition-librispeech}; emotion (8-class
+RAVDESS \cite{livingstone2018ravdess} labels):
+\texttt{ehcalabres/wav2vec2-lg-xlsr-en-speech-emotion-recognition}; accent:
+\texttt{dima806/english\_accents\_classification}.}, scored $1.0$ on label match else $0$.
+\item \textbf{Age probe}: a regression head\footnote{\texttt{audeering/wav2vec2-large-robust-24-ft-age-gender}.}
+predicting age $\hat a$, scored with tolerance $t = 8$ years:
+$d = \max\!\big(0,\, 1 - \max(0, |\hat a - a| - t)/t\big)$,
+i.e.\ full credit within $\pm t$, linear decay to zero at $\pm 2t$.
+\end{itemize}
+
+The one holistic trait, \emph{tone}, admits no reliable objective probe; it is
+scored by a single-clip absolute judge call (0--3 rubric, normalized by $3$) at
+temperature $0$. Probes are versioned by pinning the library release, which pins the
+underlying checkpoints; \S\ref{sec:artifacts} analyzes their failure modes.
+
+\subsection{Pairwise naturalness}
+\label{sec:naturalness}
+
+Naturalness---human-likeness of prosody, pacing, and delivery---is inherently
+comparative: absolute mean-opinion-style scores from a single clip compress and
+drift, whereas ``which of these two sounds more human?'' is a far more stable
+elicitation. For each item and each pair of systems $(A,B)$, an audio-LLM judge
+receives the script and both clips and returns per-clip scores on a 0--3 rubric with
+structured reasoning. Following P4, the comparison is executed in both presentation
+orders; if the orders disagree on the winner, the item is recorded as a tie with a
+\texttt{consistent=false} flag. In \arena{}, $15.0\%$ of $3{,}306$ judgments were
+order-inconsistent and forced to ties---a direct measurement of residual position
+bias~\cite{zheng2023judging} on synthetic speech, and a quantity we recommend every
+LLM-judged evaluation report. Per-clip naturalness desirability is
+$d_{\mathrm{nat}} = \mathrm{score}/3 \in [0,1]$.
+
+\subsection{The gated geometric composite}
+\label{sec:composite}
+
+For one clip with gate $g$, probe desirabilities
+$\{d_1,\dots,d_m\}$ (the requested subset of the 7 objective traits, plus tone),
+and naturalness $d_{\mathrm{nat}}$, the per-item composite is
+\begin{equation}
+\label{eq:composite}
+S \;=\; g \cdot \exp\!\Bigg( \frac{1}{m+1} \sum_{i \in \{1..m,\,\mathrm{nat}\}}
+ \ln \max(d_i,\, \varepsilon) \Bigg),
+\qquad \varepsilon = 0.01,
+\end{equation}
+the $\varepsilon$-floored geometric mean of all desirabilities, hard-multiplied by
+the gate. Equal weights are deliberate: any published weight vector in an
+incentivized setting is an optimization target, and the geometric form already
+encodes the priority that matters---\emph{balance}. The floor $\varepsilon$ keeps a
+single zero from being infinitely fatal (a measurement zero should be devastating,
+not information-destroying) while preserving order.
+
+The contrast with the arithmetic mean is the heart of the design. Consider a clip
+with desirabilities $(0.9,\, 0.1,\, 0.9)$: the arithmetic mean is $0.63$---a passing
+grade for a clip that ignored a requested attribute---while the geometric mean is
+$0.43$, visibly damaged. As one dimension approaches zero the geometric composite
+approaches its floor regardless of the others, which is exactly the semantics
+``every requested attribute matters'' requires, and exactly what makes single-axis
+over-optimization unprofitable~\cite{derringer1980}.
+
+\subsection{Pairwise decision rule}
+\label{sec:decision}
+
+Given systems $A$ (challenger) and $B$ (incumbent) with per-item composites
+$S^A_j, S^B_j$ on shared items $j = 1..n$, define paired deltas
+$\delta_j = S^A_j - S^B_j$. We bootstrap the mean of $\{\delta_j\}$ with $n_{\mathrm{boot}} = 2000$
+resamples under a \emph{fixed} PRNG seed and take the
+$\alpha$-quantile ($\alpha = 0.05$) as a lower confidence bound $L$. The margin the
+challenger must clear is \emph{dynamic}:
+\begin{equation}
+\label{eq:margin}
+m(\bar S^B) \;=\; \max\!\big(m_{\mathrm{floor}},\; c \cdot (1 - \bar S^B)\big),
+\qquad c = 0.10,\; m_{\mathrm{floor}} = 0.015,
+\end{equation}
+a fraction of the incumbent's remaining headroom: when the incumbent is weak the
+required lead is large (cheap wins are suspect), and as the incumbent approaches the
+ceiling the bar shrinks toward the floor so progress remains possible. $A$ wins iff
+$L > m(\bar S^B)$; otherwise the pair is a statistical tie. Because pairing is by
+item, item difficulty cancels; because the seed is fixed, any verifier reproduces $L$
+exactly. This rule is intentionally conservative---in \arena{}, only 3 of 21 duels
+produce a significant winner (\S\ref{sec:decisions})---which is the desired behavior
+for a metric that triggers consequences (leaderboard displacement, incentive
+payouts).
+
+\subsection{Global ranking: Bradley--Terry over per-item composite wins}
+\label{sec:bt}
+
+The decision rule answers ``is $A$ better than $B$?''; a leaderboard needs a total
+order with calibrated uncertainty. For every pair $(A,B)$ and shared item $j$, item
+$j$ is a \emph{win} for the system with the higher composite (ties split
+$\tfrac12/\tfrac12$). With $w_{AB}$ the total wins of $A$ over $B$, we fit
+Bradley--Terry strengths $\pi$,
+\begin{equation}
+\Pr(A \succ B) = \frac{\pi_A}{\pi_A + \pi_B},
+\end{equation}
+by the MM iteration~\cite{zermelo1929,hunter2004mm}
+\begin{equation}
+\pi_A \leftarrow \frac{\sum_{B \ne A} w_{AB}}
+     {\sum_{B \ne A} \dfrac{w_{AB} + w_{BA}}{\pi_A + \pi_B}},
+\end{equation}
+normalized to unit geometric mean; we report ratings $\rho = \ln \pi$, so
+$\rho = 0$ is ``average system in this field'' and a gap $\Delta$ implies
+head-to-head win odds $e^{\Delta}$. Confidence intervals use an
+\emph{item-clustered} bootstrap: items (not individual comparisons) are resampled
+with a fixed seed, the full win matrix is rebuilt from the resampled items across all
+pairs simultaneously, and BT is refit ($2000$ replicates, percentile 95\% CI). Item
+clustering is essential---the same item appears in every pair, so comparisons are
+dependent across pairs, and resampling comparisons independently would understate
+variance.
+
+Two properties deserve emphasis. First, the BT rating is
+\emph{opponent-strength-corrected}: beating a weak system many times is worth less
+than edging a strong one, unlike a raw mean composite, which we show empirically
+misorders systems (\S\ref{sec:inversions}). Second, extension is incremental (P6):
+adding an ($n{+}1$)-th system adds $n$ new win-matrix cells; existing cells are
+untouched, though ratings re-center since the field mean shifts.
+
+% ===========================================================================
+\section{\arena: Study Design}
+\label{sec:arena}
+
+\begin{table}[t]
+\centering\small
+\caption{Systems evaluated. All systems received the identical 200 (instruction,
+script) pairs; ElevenLabs generation was capped at 51 items by voice-design API
+quota and is analyzed separately (\S\ref{sec:extended}).}
+\label{tab:systems}
+\begin{tabular}{@{}llll@{}}
+\toprule
+System & Access & Checkpoint / endpoint & Generation notes \\
+\midrule
+Gemini & closed API & \texttt{gemini-3.1-flash-tts-preview} & style in-prompt, preset voice by gender \\
+OpenAI & closed API & \texttt{gpt-4o-mini-tts} & \texttt{instructions} steering, preset voice \\
+ElevenLabs & closed API & voice design (\texttt{ttv\_v3}) $\to$ \texttt{eleven\_v3} & per-item designed voice; 51/200 items \\
+VoxCPM2 & open weights & \texttt{voxcpm2} & cfg $=2.0$, 20 inference timesteps \\
+Qwen3-TTS & open weights & \texttt{Qwen3-TTS-12Hz-1.7B-VoiceDesign} & voice-design generation mode \\
+Maya1 & open weights & \texttt{maya-research/maya1} + SNAC 24\,kHz & description-attribute prompt format \\
+Parler-TTS & open weights & \texttt{parler-tts-mini-v1} & \emph{mini} used; \emph{large-v1} excluded (below) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Systems.} Table~\ref{tab:systems} lists the seven systems: three closed APIs
+and four open-weight models spanning the current PromptTTS design space. One
+selection required care: Parler-TTS \emph{large-v1} exhibits a reproducible
+degenerate-generation defect (repetition loops and hallucinated non-English output)
+that we confirmed on the project's own literal README example and that matches a
+publicly reported upstream issue\footnote{\url{https://github.com/huggingface/parler-tts/issues/186}};
+we therefore evaluate \emph{mini-v1}, which passed the same verification cleanly
+(WER $0.00$--$0.10$ on probe items). VoxCPM2's sampling configuration
+(cfg $=2.0$, $20$ timesteps) was chosen by measured spectral noise-floor comparison
+plus listening verification over the library defaults; we note this because
+open-weight model rankings can hinge on inference configuration, and we publish
+every generation script.
+
+\textbf{Scoring protocol.} Every clip is scored \emph{once} on the absolute facets
+(gate, 7 probes, tone): $1{,}251$ clips in total. Naturalness runs on all
+$\binom{6}{2}=15$ pairs of the six full-coverage systems over 200 shared items, plus
+6 pairs against ElevenLabs over its 51 items:
+$15 \times 200 + 6 \times 51 = 3{,}306$ pairwise judgments, each executed in both
+orders. The gate transcriber and both judges are
+\texttt{gemini-3.1-pro-preview} at temperature $0$ with JSON-constrained outputs.
+Aggregation uses the constants of \S\ref{sec:framework}
+($\tau{=}0.15$, $\varepsilon{=}0.01$, $c{=}0.10$, $m_{\mathrm{floor}}{=}0.015$,
+$n_{\mathrm{boot}}{=}2000$, $\alpha{=}0.05$, seed $=3151662$).
+
+% ===========================================================================
+\section{Results}
+\label{sec:results}
+
+\subsection{Main leaderboard}
+\label{sec:leaderboard}
+
+\begin{table}[t]
+\centering\small
+\caption{Main leaderboard (six full-coverage systems, 200 items). Systems are ranked
+by BT composite rating (Eq.~\ref{eq:composite} wins, \S\ref{sec:bt}); zero denotes
+the field average. \emph{Mean composite} and \emph{BT naturalness} are diagnostic
+columns. W--L--T counts significant pairwise decisions under
+\S\ref{sec:decision}.}
+\label{tab:leaderboard}
+\begin{tabular}{@{}clrrrrr@{}}
+\toprule
+Rank & System & BT composite & 95\% CI & BT naturalness & Mean composite & W--L--T \\
+\midrule
+1 & Gemini     & $+0.646$ & $[+0.483, +0.825]$ & $+0.943$ & $0.243$ & 1--0--4 \\
+2 & VoxCPM2    & $+0.481$ & $[+0.342, +0.622]$ & $+0.158$ & $0.227$ & 1--0--4 \\
+3 & Qwen3-TTS  & $+0.123$ & $[-0.021, +0.280]$ & $+0.601$ & $0.189$ & 0--0--5 \\
+4 & Maya1      & $+0.009$ & $[-0.148, +0.164]$ & $-0.209$ & $0.199$ & 0--0--5 \\
+5 & OpenAI     & $-0.125$ & $[-0.282, +0.022]$ & $+0.110$ & $0.182$ & 0--0--5 \\
+6 & Parler-TTS & $-1.135$ & $[-1.323, -0.964]$ & $-1.603$ & $0.111$ & 0--2--3 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.9\linewidth]{figures/ranking_chart.png}
+\caption{Bradley--Terry composite ratings with item-clustered bootstrap 95\%
+confidence intervals. Zero is the field average; a gap $\Delta$ between two systems
+implies head-to-head per-item win odds of $e^{\Delta}$.}
+\label{fig:ranking}
+\end{figure}
+
+Table~\ref{tab:leaderboard} and Figure~\ref{fig:ranking} give the main result.
+Gemini leads at $\rho = +0.646$; its gap to last-place Parler-TTS
+($\Delta = 1.78$) corresponds to winning $e^{1.78} \approx 5.9{:}1$
+odds---about 86\% of per-item composite comparisons. The top two systems'
+intervals exclude the field mean; Qwen3-TTS through OpenAI form a statistically
+crowded middle; Parler-TTS is a far outlier (\S\ref{sec:parler}).
+
+Notably, the ranking is \emph{not} the naturalness ranking. Gemini's dominance is
+driven by naturalness ($+0.943$, far ahead of runner-up Qwen3-TTS at $+0.601$), but
+VoxCPM2 takes second place overall with only middling naturalness ($+0.158$), and
+Qwen3-TTS---the second-most-natural system in the field---ranks third. We analyze
+these inversions in \S\ref{sec:inversions}.
+
+\subsection{Trait-level adherence}
+\label{sec:traits}
+
+\begin{table}[t]
+\centering\small
+\caption{Mean per-trait adherence desirability (0--1) over 200 items, plus
+intelligibility statistics. Bold marks the column maximum.}
+\label{tab:traits}
+\setlength{\tabcolsep}{4.4pt}
+\begin{tabular}{@{}lrrrrrrrrrr@{}}
+\toprule
+System & Pace & Loud. & Pitch & Gender & Emotion & Accent & Age & Tone & WER & Gate \\
+\midrule
+Gemini     & 0.668 & 0.658 & 0.703 & 0.895 & 0.105 & \textbf{0.575} & \textbf{0.428} & \textbf{0.757} & 0.040 & 0.880 \\
+VoxCPM2    & 0.710 & \textbf{0.683} & 0.698 & 0.965 & \textbf{0.150} & 0.400 & 0.427 & 0.562 & 0.037 & 0.910 \\
+Qwen3-TTS  & 0.610 & 0.668 & 0.673 & 0.860 & 0.130 & 0.210 & 0.379 & 0.698 & 0.043 & 0.895 \\
+Maya1      & 0.608 & 0.568 & 0.650 & \textbf{0.980} & 0.105 & 0.490 & 0.423 & 0.551 & 0.043 & 0.890 \\
+OpenAI     & 0.588 & 0.645 & 0.638 & 0.965 & 0.130 & 0.210 & 0.400 & 0.493 & 0.037 & \textbf{0.920} \\
+Parler-TTS & \textbf{0.715} & 0.555 & \textbf{0.725} & 0.950 & 0.075 & 0.165 & 0.344 & 0.374 & 0.140 & 0.695 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.94\linewidth]{figures/trait_heatmap.png}
+\caption{Adherence heatmap (mean desirability per trait). Gender is nearly solved by
+all systems; emotion is uniformly near-floor (a probe artifact analyzed in
+\S\ref{sec:artifacts}); accent is the trait with the largest between-system spread.}
+\label{fig:heatmap}
+\end{figure}
+
+Table~\ref{tab:traits} and Figure~\ref{fig:heatmap} decompose adherence. Three
+patterns stand out. \textbf{Gender is essentially solved} (0.86--0.98 everywhere).
+\textbf{Emotion sits near the floor for every system} (0.075--0.150); as
+\S\ref{sec:artifacts} shows, a large share of this is measurement artifact rather
+than uniform model failure, which is precisely why equal per-trait weighting and a
+shared probe matter---the artifact suppresses all systems alike and does not
+reorder them. \textbf{Accent is the discriminating trait}: the spread between the
+best (Gemini, 0.575) and the worst (Parler-TTS 0.165; Qwen3-TTS and OpenAI at 0.210)
+is the largest of any trait and, as shown next, decides two adjacent rank positions.
+
+\subsection{Head-to-head naturalness and the value of order-swapping}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.78\linewidth]{figures/naturalness_matrix.png}
+\caption{Pairwise naturalness win share (row system vs.\ column system; ties count
+one half). The matrix exposes the rank inversions of \S\ref{sec:inversions}: VoxCPM2
+loses its duel with Qwen3-TTS (40\%) yet ranks above it overall.}
+\label{fig:matrix}
+\end{figure}
+
+Figure~\ref{fig:matrix} reports pairwise naturalness win shares. Gemini wins every
+row cell (59--90\%); Parler-TTS loses every one (6--22\%). Of all $3{,}306$
+judgments, $15.0\%$ were order-inconsistent and forced to ties (\S\ref{sec:naturalness});
+i.e., a judge run in only one presentation order would have rendered a
+positionally contaminated verdict on roughly one item in seven. We regard the
+inconsistency rate as a first-class evaluation output: it bounds how much of any
+pairwise result could be position artifact and it is nearly free to measure.
+
+\subsection{Decision-rule outcomes: deliberate conservatism}
+\label{sec:decisions}
+
+Applying the paired-bootstrap rule (\S\ref{sec:decision}) to all 15 duels yields
+significant winners in only two: Gemini over Parler-TTS
+($L = +0.122 > m = 0.089$) and VoxCPM2 over Parler-TTS
+($L = +0.111 > m = 0.089$). Every other duel is a statistical tie, including several
+with positive lower bounds (e.g., Gemini vs.\ Qwen3-TTS, $L = +0.034 < m = 0.081$)
+and two near misses against Parler-TTS (Maya1: $L = +0.085 < m = 0.089$; Qwen3-TTS:
+$L = +0.075 < m = 0.089$). This is the intended division of labor: the BT rating
+supplies a fully ordered leaderboard with uncertainty, while the decision rule
+certifies only differences large and stable enough to act on---the property required
+when a ``win'' triggers incentive consequences rather than a blog post.
+
+\subsection{Rank inversions: non-compensation at work}
+\label{sec:inversions}
+
+Two adjacent pairs rank \emph{opposite} to their own head-to-head naturalness
+outcomes, and a third inversion separates the BT rating from the raw mean
+composite. These are the study's clearest demonstrations that aggregation design,
+not judge quality, decides what a leaderboard says.
+
+\textbf{VoxCPM2 $>$ Qwen3-TTS, though Qwen3-TTS sounds better.} Qwen3-TTS wins the
+naturalness duel 96 to 56 (win share 60\%), yet VoxCPM2 ranks a full tier higher
+($+0.481$ vs.\ $+0.123$). The driver is adherence, concentrated in accent
+(0.400 vs.\ 0.210) and pace (0.710 vs.\ 0.610): item after item, Qwen3-TTS renders a
+correct-sounding but generically accented voice where VoxCPM2 renders the requested
+one (on item \texttt{vb-00042}, requested \emph{Indian}, VoxCPM2 measures
+\emph{Indian} while both Qwen3-TTS and OpenAI measure \emph{Canadian}). Under the
+geometric composite an ignored accent request is a near-zero desirability that
+naturalness cannot buy back.
+
+\textbf{Maya1 $>$ OpenAI, though OpenAI sounds better.} OpenAI wins their
+naturalness duel 97 to 56, yet Maya1 ranks above it ($+0.009$ vs.\ $-0.125$)---again
+accent (0.490 vs.\ 0.210) with a secondary tone gap (0.551 vs.\ 0.493).
+
+\textbf{BT vs.\ mean composite.} The raw mean composite orders Maya1 ($0.199$) above
+Qwen3-TTS ($0.189$), but the BT rating reverses this ($+0.123$ vs.\ $+0.009$). The
+mean composite is inflated by lopsided wins over the field's broken system
+(Parler-TTS), which the opponent-strength-corrected BT fit discounts; Qwen3-TTS's
+value is concentrated in competitive items against strong opponents. This is the
+classic pathology of mean-score leaderboards in heterogeneous fields, and the reason
+\bench{} ranks by BT rating and demotes the mean composite to a diagnostic.
+
+\subsection{Failure case study: what the gate catches}
+\label{sec:parler}
+
+Parler-TTS's last place is not a taste judgment; it decomposes into a measurable
+generation defect. Its gate pass rate is 69.5\% against 88--92\% for every other
+system, and its mean WER (0.140) is $3.4{-}3.8\times$ the field's. The transcripts
+show the mechanism. On an item whose script contains an override code, the model
+enters a degenerate loop:
+\begin{quote}\small
+\textbf{Script:} ``\ldots the override code 0-0-9-8-Alpha isn't working!''\\
+\textbf{Transcript:} ``\ldots spells out O-O-O-O-O-O-O-O-O-O-O-O-O\ldots''
+(hundreds of repetitions)
+\end{quote}
+On a hard item containing a URL and price, the output decoheres:
+\begin{quote}\small
+\textbf{Script:} ``\ldots register the rather quirky domain
+www.quizzical-quails-and-queens-at-88.co.uk for just \pounds4.99?''\\
+\textbf{Transcript:} ``\ldots manage to register that rather kite to me diva.
+Quizzical coils and queens that circle. Would you spit 10 a''
+\end{quote}
+Crucially, on the clips that \emph{do} decode correctly, Parler-TTS's acoustic
+adherence is competitive (pace 0.715 and pitch 0.725 are field bests)---so a
+compensatory average over successful clips would materially understate the defect.
+The hard gate ensures a 30\% intelligibility failure rate is catastrophic for the
+composite, which matches how a user would experience the system.
+
+\subsection{Extended board: ranking under partial coverage}
+\label{sec:extended}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.9\linewidth]{figures/ranking_chart_all.png}
+\caption{Extended seven-system board. ElevenLabs (outlined) is scored on its
+available 51 items; its interval is roughly double the width of the full-coverage
+systems'. All ratings re-center because the field mean shifts.}
+\label{fig:extended}
+\end{figure}
+
+Because BT extension is incremental (P6), adding ElevenLabs required only 6 new
+pairwise runs on its 51 available items. It enters at the top of the extended board
+($\rho = +0.625$, CI $[+0.306, +0.968]$; Figure~\ref{fig:extended}) with the
+highest mean composite of all seven systems (0.261) and the best gate pass rate
+(92.2\%)---but with a confidence interval roughly twice as wide as its full-coverage
+peers ($\pm 0.33$ vs.\ Gemini's $\pm 0.17$), reflecting a quarter of the evidence.
+Its only significant duel is against Parler-TTS ($L = +0.131 > m = 0.090$); against
+Gemini the point estimate slightly favors ElevenLabs on composite while Gemini wins
+the naturalness duel 30--12. We therefore report ElevenLabs' first place as
+\emph{provisional} and keep the six-system board primary---an example of the
+reporting discipline the framework is meant to enforce: partial-coverage entrants
+are rankable on the same scale, with honesty about evidence, rather than silently
+mixed in.
+
+% ===========================================================================
+\section{Measurement Artifacts of Classifier Probes}
+\label{sec:artifacts}
+
+Deterministic probes buy reproducibility and gaming-resistance, but off-the-shelf
+classifiers import their own biases. Because we release every per-clip measurement,
+these biases can be quantified rather than suspected. Two matter here.
+
+\textbf{The emotion attractor.} Pooling all six systems' mismatches, the emotion
+classifier's confusions are not diffuse: the single most common measured label among
+\emph{errors} is \emph{disgust} for every requested class---
+angry$\to$disgust (67), surprised$\to$disgust (65), happy$\to$disgust (59),
+fearful$\to$disgust (58), sad$\to$disgust (57), even neutral$\to$disgust (52).
+An 8-class RAVDESS-trained classifier evaluated far out of domain (synthetic,
+instruction-conditioned speech) exhibits a strong attractor label, which floors
+emotion scores for all systems (0.075--0.150 vs.\ 0.55--0.90 for other traits).
+
+\textbf{Accent label collapse.} Across all $1{,}200$ full-coverage clips the accent
+classifier \emph{never once} outputs \emph{Australian}, though it was requested on
+39 of 200 items and is in the classifier's label set. Its measured distributions
+also reveal a \emph{Canadian} attractor of varying severity---Qwen3-TTS: 88\%
+Canadian; OpenAI: 73\%; VoxCPM2: 56\%; Parler-TTS: 50\%; Maya1: 42\%; Gemini: 36\%---
+against a balanced requested distribution ($\approx$20\% per accent).
+
+Three implications follow. (i) \emph{Relative} comparison remains fair: every system
+faces the identical probe, so between-system gaps on a trait are meaningful even
+where absolute levels are depressed---indeed the accent \emph{spread} (Gemini 0.575
+vs.\ Qwen3-TTS 0.210) survives the attractor and is corroborated by the qualitative
+record. (ii) Absolute per-trait numbers must be read as \emph{conservative lower
+bounds}, not accuracies. (iii) The equal-weight geometric composite limits the
+damage: a uniformly-depressed trait shifts all composites by a common factor and
+cancels entirely in paired deltas (\S\ref{sec:decision}) and largely in BT wins. We
+consider human-anchored calibration of probe reliability---and reliability-weighted
+aggregation---the most valuable direction for future versions.
+
+% ===========================================================================
+\section{Anti-Gaming Properties}
+\label{sec:gaming}
+
+\bench{} was designed for an adversarial deployment: an open, incentivized
+model competition in which submissions compete for placement and every verifier must
+reproduce the ranking independently. The design maps threats to mechanisms:
+
+\begin{itemize}[leftmargin=1.4em,itemsep=1pt]
+\item \emph{Single-metric over-optimization} (e.g., maximizing a naturalness reward
+model while ignoring instructions) is unprofitable: the geometric composite bounds
+the achievable score by the weakest requested trait (Eq.~\ref{eq:composite}), and
+the empirical inversions of \S\ref{sec:inversions} show the mechanism binding in
+practice.
+\item \emph{Beautiful-but-wrong audio} (fluent speech that abandons the script) is
+annihilated by the intelligibility gate rather than discounted by it.
+\item \emph{Noise farming} (resubmitting near-identical models hoping for a lucky
+draw) is blunted by the conservative decision rule: a challenger must beat the
+incumbent's LCB-vs-margin test, whose bootstrap is fixed-seed and therefore cannot
+be re-rolled.
+\item \emph{Judge prompt injection} via the script channel is constrained by corpus
+control: scripts are fixed, published, and hash-pinned; systems supply only audio.
+\item \emph{Evaluator disagreement} is eliminated by determinism (P3): given the
+same audio, every honest verifier computes the same composite, the same LCB, and
+the same BT fit, so consensus requires no trust in any single scorer's randomness.
+\end{itemize}
+
+We do not claim immunity---probe checkpoints could in principle be adversarially
+targeted (a reason to rotate or ensemble probes in high-stakes deployments), and the
+audio-LLM judge inherits the vulnerabilities of its base model---but each attack
+surface is explicit, monitored, and paired with a mitigation.
+
+% ===========================================================================
+\section{Limitations}
+\label{sec:limitations}
+
+\textbf{Judge dependence.} Naturalness, tone, and the transcription gate all run on
+a single commercial audio-LLM (at temperature $0$, order-debiased). The framework
+accepts any OpenAI-compatible or local judge, and the subnet deployment self-hosts
+open judges, but the \emph{numbers in this paper} are conditional on one judge
+family; multi-judge agreement studies are future work.
+\textbf{Probe validity.} \S\ref{sec:artifacts} quantifies two systematic probe
+biases; absolute trait scores are lower bounds, and human-anchored calibration is
+needed before absolute claims.
+\textbf{No human baseline.} We validate the pipeline's internal consistency
+(order-swap agreement, probe-vs-qualitative corroboration) but do not yet report
+correlation with human preference at scale; the released per-clip artifacts make
+such a study straightforward.
+\textbf{Corpus scale and language.} 200 scored items in English; hard-item coverage
+of code-switching and long-form speech is thin. The corpus generator and holdout
+mechanism support growth, and a private held-out split is the intended guard against
+overfitting to the public set.
+\textbf{Partial coverage.} ElevenLabs' 51-item entry demonstrates the mechanism, but
+its provisional placement should not be quoted without its interval.
+
+% ===========================================================================
+\section{Reproducibility and Artifact Availability}
+\label{sec:repro}
+
+Every constant appears in the text ($\tau{=}0.15$, $\varepsilon{=}0.01$, $c{=}0.10$,
+$m_{\mathrm{floor}}{=}0.015$, $n_{\mathrm{boot}}{=}2000$, $\alpha{=}0.05$, seed
+$3151662$, tolerance $t{=}8$); the corpus is frozen and SHA-256-pinned; judges run at
+temperature $0$; every stochastic step is seeded. Artifacts:
+
+\begin{itemize}[leftmargin=1.4em,itemsep=1pt]
+\item \textbf{Framework}: \texttt{vocencebench} on PyPI
+  (\url{https://pypi.org/project/vocencebench/}); source at
+  \url{https://github.com/vocence-78/vocencebench}.
+\item \textbf{Study code and reports}: \url{https://github.com/vocence-78/vocencearena}.
+\item \textbf{Corpus} (496 items):
+  \url{https://huggingface.co/datasets/vocence/vocence_corpus}.
+\item \textbf{Full evaluation data} (1{,}251 clips, all per-clip probe and judge
+  outputs, leaderboards):
+  \url{https://huggingface.co/datasets/vocence/vocence_eval_corpus}.
+\end{itemize}
+
+% ===========================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+
+Evaluating prompt-controllable TTS is a multi-objective decision problem wearing a
+benchmark's clothes. \bench{} treats it as such: measure each objective with the
+most reliable instrument available for it---deterministic probes for objective
+traits, a debiased pairwise judge for naturalness, a transcription gate for
+intelligibility---and let the aggregation, not post-hoc judgment, enforce that all
+of them matter. In a seven-system study the framework produced a leaderboard that
+is reproducible to the bit, conservative where consequences attach, and---most
+tellingly---different from the leaderboard any single facet would have produced,
+in ways that inspection of the underlying audio vindicates. We release the
+framework, corpus, audio, and every intermediate judgment, and we hope the
+per-clip transparency invites the two studies we most want to see next:
+human-anchored calibration of probe reliability, and multi-judge replication of the
+pairwise results.
+
+% ===========================================================================
+\begin{thebibliography}{19}\small
+
+\bibitem{bradley1952rank}
+R.~A. Bradley and M.~E. Terry.
+\newblock Rank analysis of incomplete block designs: I. The method of paired
+comparisons.
+\newblock \emph{Biometrika}, 39(3/4):324--345, 1952.
+
+\bibitem{zermelo1929}
+E.~Zermelo.
+\newblock Die Berechnung der Turnier-Ergebnisse als ein Maximumproblem der
+Wahrscheinlichkeitsrechnung.
+\newblock \emph{Mathematische Zeitschrift}, 29:436--460, 1929.
+
+\bibitem{hunter2004mm}
+D.~R. Hunter.
+\newblock MM algorithms for generalized Bradley--Terry models.
+\newblock \emph{The Annals of Statistics}, 32(1):384--406, 2004.
+
+\bibitem{elo1978}
+A.~E. Elo.
+\newblock \emph{The Rating of Chessplayers, Past and Present}.
+\newblock Arco, New York, 1978.
+
+\bibitem{efron1979}
+B.~Efron.
+\newblock Bootstrap methods: Another look at the jackknife.
+\newblock \emph{The Annals of Statistics}, 7(1):1--26, 1979.
+
+\bibitem{derringer1980}
+G.~Derringer and R.~Suich.
+\newblock Simultaneous optimization of several response variables.
+\newblock \emph{Journal of Quality Technology}, 12(4):214--219, 1980.
+
+\bibitem{guo2023prompttts}
+Z.~Guo, Y.~Leng, Y.~Wu, S.~Zhao, and X.~Tan.
+\newblock PromptTTS: Controllable text-to-speech with text descriptions.
+\newblock In \emph{Proc. IEEE ICASSP}, 2023.
+
+\bibitem{yang2024instructtts}
+D.~Yang, S.~Liu, R.~Huang, C.~Weng, and H.~Meng.
+\newblock InstructTTS: Modelling expressive TTS in discrete latent space with
+natural language style prompt.
+\newblock \emph{IEEE/ACM Transactions on Audio, Speech, and Language Processing},
+32:2913--2925, 2024.
+
+\bibitem{lyth2024parler}
+D.~Lyth and S.~King.
+\newblock Natural language guidance of high-fidelity text-to-speech with synthetic
+annotations.
+\newblock \emph{arXiv preprint arXiv:2402.01912}, 2024.
+
+\bibitem{radford2023whisper}
+A.~Radford, J.~W. Kim, T.~Xu, G.~Brockman, C.~McLeavey, and I.~Sutskever.
+\newblock Robust speech recognition via large-scale weak supervision.
+\newblock In \emph{Proc. ICML}, 2023.
+
+\bibitem{chiang2024chatbot}
+W.-L. Chiang, L.~Zheng, Y.~Sheng, et~al.
+\newblock Chatbot Arena: An open platform for evaluating LLMs by human preference.
+\newblock In \emph{Proc. ICML}, 2024.
+
+\bibitem{zheng2023judging}
+L.~Zheng, W.-L. Chiang, Y.~Sheng, et~al.
+\newblock Judging LLM-as-a-judge with MT-Bench and Chatbot Arena.
+\newblock In \emph{Advances in Neural Information Processing Systems (NeurIPS)},
+2023.
+
+\bibitem{minixhofer2024ttsds}
+C.~Minixhofer, O.~Klejch, and P.~Bell.
+\newblock TTSDS: Text-to-speech distribution score.
+\newblock In \emph{Proc. IEEE Spoken Language Technology Workshop (SLT)}, 2024.
+
+\bibitem{manku2025emergenttts}
+R.~R. Manku, Y.~Tang, X.~Shi, M.~Li, and A.~Smola.
+\newblock EmergentTTS-Eval: Evaluating TTS models on complex prosodic,
+expressiveness, and linguistic challenges using model-as-a-judge.
+\newblock \emph{arXiv preprint arXiv:2505.23009}, 2025.
+
+\bibitem{ttsarena2024}
+TTS-AGI.
+\newblock TTS Arena: Benchmarking text-to-speech models in the wild.
+\newblock \url{https://huggingface.co/spaces/TTS-AGI/TTS-Arena}, 2024.
+
+\bibitem{livingstone2018ravdess}
+S.~R. Livingstone and F.~A. Russo.
+\newblock The Ryerson audio-visual database of emotional speech and song (RAVDESS).
+\newblock \emph{PLoS ONE}, 13(5):e0196391, 2018.
+
+\end{thebibliography}
+
+% ===========================================================================
+\appendix
+
+\section{Corpus Statistics}
+\label{app:corpus}
+
+\begin{table}[H]
+\centering\small
+\caption{Composition of the frozen corpus and the study subset.}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+ & \texttt{benchmark\_v1} (pool) & \texttt{arena\_200} (study) \\
+\midrule
+Items & 496 & 200 \\
+Gender (F / M) & 247 / 249 & 100 / 100 \\
+Difficulty (easy / normal / hard) & 174 / 198 / 124 & 67 / 67 / 66 \\
+Age values (years) & \{8, 13, 20, 25, 30, 38, 45, 55, 60, 70, 78\} & adult subset (20--78) \\
+Accents & \multicolumn{2}{c}{American, British, Australian, Indian, Canadian ($\approx$ balanced)} \\
+Emotions & \multicolumn{2}{c}{neutral, calm, happy, sad, angry, fearful, disgust, surprised} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Pairwise Decision Table}
+\label{app:decisions}
+
+\begin{table}[H]
+\centering\small
+\caption{All 15 main-board duels under the decision rule of \S\ref{sec:decision}
+($n = 200$ items each). $\bar S_A, \bar S_B$: mean composites; $L$: paired-bootstrap
+5\% lower bound on the challenger's advantage; $m$: dynamic margin. A winner is
+declared iff $L > m$.}
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}llrrrrl@{}}
+\toprule
+Pair & Incumbent & $\bar S_A$ & $\bar S_B$ & $L$ & $m$ & Outcome \\
+\midrule
+Gemini vs.\ Parler       & Parler  & 0.2475 & 0.1066 & $+0.1215$ & 0.0893 & \textbf{Gemini wins} \\
+VoxCPM2 vs.\ Parler      & Parler  & 0.2392 & 0.1119 & $+0.1110$ & 0.0888 & \textbf{VoxCPM2 wins} \\
+Maya1 vs.\ Parler        & Parler  & 0.2151 & 0.1138 & $+0.0850$ & 0.0886 & tie (near miss) \\
+Qwen3 vs.\ Parler        & Parler  & 0.1970 & 0.1088 & $+0.0745$ & 0.0891 & tie (near miss) \\
+OpenAI vs.\ Parler       & Parler  & 0.1885 & 0.1138 & $+0.0584$ & 0.0886 & tie \\
+Gemini vs.\ OpenAI       & OpenAI  & 0.2418 & 0.1728 & $+0.0489$ & 0.0827 & tie \\
+Gemini vs.\ Maya1        & Maya1   & 0.2440 & 0.1842 & $+0.0414$ & 0.0816 & tie \\
+Gemini vs.\ Qwen3        & Qwen3   & 0.2384 & 0.1861 & $+0.0340$ & 0.0814 & tie \\
+VoxCPM2 vs.\ OpenAI      & OpenAI  & 0.2278 & 0.1844 & $+0.0262$ & 0.0816 & tie \\
+VoxCPM2 vs.\ Qwen3       & Qwen3   & 0.2219 & 0.1882 & $+0.0167$ & 0.0812 & tie \\
+VoxCPM2 vs.\ Maya1       & Maya1   & 0.2273 & 0.2006 & $+0.0093$ & 0.0799 & tie \\
+Gemini vs.\ VoxCPM2      & VoxCPM2 & 0.2420 & 0.2193 & $+0.0058$ & 0.0781 & tie \\
+Maya1 vs.\ OpenAI        & OpenAI  & 0.2023 & 0.1877 & $-0.0042$ & 0.0812 & tie \\
+Qwen3 vs.\ OpenAI        & OpenAI  & 0.1866 & 0.1758 & $-0.0047$ & 0.0824 & tie \\
+Qwen3 vs.\ Maya1         & Qwen3   & 0.1923 & 0.1887 & $-0.0128$ & 0.0811 & tie \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Measured Accent Distributions}
+\label{app:accent}
+
+\begin{table}[H]
+\centering\small
+\caption{Distribution of the accent probe's \emph{measured} label per system
+(200 clips each; requested distribution $\approx$20\% per accent). \emph{Australian}
+is never predicted for any system.}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+System & Canadian & British & Indian & American & Australian \\
+\midrule
+Gemini     & 36\% & 30\% & 18\% & 16\% & 0\% \\
+Maya1      & 42\% & 41\% & 8\%  & 8\%  & 0\% \\
+Parler-TTS & 50\% & 22\% & 1\%  & 28\% & 0\% \\
+VoxCPM2    & 56\% & 22\% & 4\%  & 18\% & 0\% \\
+OpenAI     & 73\% & 10\% & 0\%  & 18\% & 0\% \\
+Qwen3-TTS  & 88\% & 2\%  & 0\%  & 9\%  & 0\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\end{document}
