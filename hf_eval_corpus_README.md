@@ -1,5 +1,5 @@
 ---
-license: unknown
+license: other
 language:
   - en
 task_categories:
@@ -14,6 +14,11 @@ tags:
 pretty_name: Vocence PromptTTS Eval Data
 size_categories:
   - 1K<n<10K
+configs:
+  - config_name: default
+    data_files:
+      - split: train
+        path: arena_200.jsonl
 ---
 
 # Dataset Card for vocence_eval_corpus
@@ -85,6 +90,9 @@ methodology, with real examples: `results/model_analysis.md`.
 - `mean_composite` in the leaderboard files is a diagnostic column only — it is *not*
   opponent-strength-corrected and can be inflated by lopsided wins against a
   weak/broken opponent. Rank by `bt_composite_rating`.
+- The **dataset viewer** above shows `arena_200.jsonl` (the 200 scored prompts) — the
+  audio, judge manifests, and result files are auxiliary data alongside it, not part of
+  that table, and are best explored via the Files tab.
 
 ## Licensing Information
 

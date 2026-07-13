@@ -1,5 +1,5 @@
 ---
-license: unknown
+license: other
 language:
   - en
 task_categories:
@@ -13,6 +13,11 @@ tags:
 pretty_name: Vocence PromptTTS Corpus
 size_categories:
   - n<1K
+configs:
+  - config_name: default
+    data_files:
+      - split: train
+        path: benchmark_v1.jsonl
 ---
 
 # Dataset Card for vocence_corpus
