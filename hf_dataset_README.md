@@ -15,7 +15,7 @@ Raw audio + per-clip judge outputs from the **vocencearena** PromptTTS benchmark
 elevenlabs) scored on 200 instruction-controlled prompts.
 
 - Code, aggregated results, and full methodology:
-  [concil859856/vocencearena](https://github.com/concil859856/vocencearena)
+  [vocence-78/vocencearena](https://github.com/vocence-78/vocencearena)
 - The prompt corpus alone (no audio):
   [vocence/vocence_eval_corpus](https://huggingface.co/datasets/vocence/vocence_eval_corpus)
 - Scoring library (probes, judge, aggregation math) used to produce the manifests below:

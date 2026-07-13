@@ -17,7 +17,7 @@ scores.
 - Paired audio + judge outputs:
   [vocence/vocence_eval_clips](https://huggingface.co/datasets/vocence/vocence_eval_clips)
 - Scoring code and full methodology:
-  [concil859856/vocencearena](https://github.com/concil859856/vocencearena)
+  [vocence-78/vocencearena](https://github.com/vocence-78/vocencearena)
 - The schema below matches `vocencebench.Sample`
   ([`pip install vocencebench`](https://pypi.org/project/vocencebench/) ·
   [source](https://github.com/vocence-78/vocencebench)) — the eval library the
