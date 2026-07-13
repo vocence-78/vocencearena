@@ -1,0 +1,28 @@
+__pycache__/
+*.pyc
+.venv/
+
+# Runtime artifacts -- not part of the published methodology/results
+*.log
+*.pid
+manifest.jsonl
+
+# Superseded interim scripts (replaced by run_pipeline.sh)
+run_eval.sh
+run_elevenlabs_eval.sh
+run_parler_refix.sh
+run_voxcpm_refix.sh
+run_opensource.sh
+run_full_pipeline.sh
+watchdog_eval.sh
+watchdog_parler_refix.sh
+watchdog_voxcpm_refix.sh
+watchdog_opensource.sh
+watchdog_full_pipeline.sh
+smoke_test.py
+
+# Raw audio + per-clip judge manifests -- published separately as a HuggingFace
+# dataset (native audio playback + built-in dataset viewer), not in this code repo
+clips/
+manifests/
+datasets/

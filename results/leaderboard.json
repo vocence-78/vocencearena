@@ -1,0 +1,490 @@
+{
+  "models": [
+    "gemini",
+    "maya1",
+    "openai",
+    "parler",
+    "qwen3",
+    "voxcpm"
+  ],
+  "leaderboard": [
+    {
+      "model": "gemini",
+      "bt_composite_rating": 0.646,
+      "bt_composite_ci95": [
+        0.4832,
+        0.8248
+      ],
+      "mean_composite": 0.242757,
+      "wins": 1,
+      "losses": 0,
+      "ties": 4,
+      "opponents": 5,
+      "bt_naturalness_rating": 0.9425,
+      "bt_ci95": [
+        0.7622,
+        1.1382
+      ]
+    },
+    {
+      "model": "voxcpm",
+      "bt_composite_rating": 0.4815,
+      "bt_composite_ci95": [
+        0.3417,
+        0.6218
+      ],
+      "mean_composite": 0.22708,
+      "wins": 1,
+      "losses": 0,
+      "ties": 4,
+      "opponents": 5,
+      "bt_naturalness_rating": 0.1578,
+      "bt_ci95": [
+        0.0377,
+        0.2769
+      ]
+    },
+    {
+      "model": "qwen3",
+      "bt_composite_rating": 0.1232,
+      "bt_composite_ci95": [
+        -0.0213,
+        0.2801
+      ],
+      "mean_composite": 0.189321,
+      "wins": 0,
+      "losses": 0,
+      "ties": 5,
+      "opponents": 5,
+      "bt_naturalness_rating": 0.6011,
+      "bt_ci95": [
+        0.4587,
+        0.7541
+      ]
+    },
+    {
+      "model": "maya1",
+      "bt_composite_rating": 0.0085,
+      "bt_composite_ci95": [
+        -0.1481,
+        0.1639
+      ],
+      "mean_composite": 0.198894,
+      "wins": 0,
+      "losses": 0,
+      "ties": 5,
+      "opponents": 5,
+      "bt_naturalness_rating": -0.2085,
+      "bt_ci95": [
+        -0.3536,
+        -0.0703
+      ]
+    },
+    {
+      "model": "openai",
+      "bt_composite_rating": -0.1246,
+      "bt_composite_ci95": [
+        -0.2817,
+        0.022
+      ],
+      "mean_composite": 0.181869,
+      "wins": 0,
+      "losses": 0,
+      "ties": 5,
+      "opponents": 5,
+      "bt_naturalness_rating": 0.1104,
+      "bt_ci95": [
+        -0.0491,
+        0.2633
+      ]
+    },
+    {
+      "model": "parler",
+      "bt_composite_rating": -1.1347,
+      "bt_composite_ci95": [
+        -1.3229,
+        -0.964
+      ],
+      "mean_composite": 0.111009,
+      "wins": 0,
+      "losses": 2,
+      "ties": 3,
+      "opponents": 5,
+      "bt_naturalness_rating": -1.6034,
+      "bt_ci95": [
+        -1.8196,
+        -1.4005
+      ]
+    }
+  ],
+  "pairwise_decisions": [
+    {
+      "model_a": "qwen3",
+      "model_b": "voxcpm",
+      "n": 200,
+      "score_a": 0.188196,
+      "score_b": 0.221947,
+      "incumbent": "qwen3",
+      "challenger": "voxcpm",
+      "lcb": 0.016684,
+      "margin": 0.08118,
+      "winner": "tie"
+    },
+    {
+      "model_a": "voxcpm",
+      "model_b": "parler",
+      "n": 200,
+      "score_a": 0.239158,
+      "score_b": 0.11194,
+      "incumbent": "parler",
+      "challenger": "voxcpm",
+      "lcb": 0.11098,
+      "margin": 0.088806,
+      "winner": "voxcpm"
+    },
+    {
+      "model_a": "openai",
+      "model_b": "maya1",
+      "n": 200,
+      "score_a": 0.187747,
+      "score_b": 0.2023,
+      "incumbent": "openai",
+      "challenger": "maya1",
+      "lcb": -0.0042,
+      "margin": 0.081225,
+      "winner": "tie"
+    },
+    {
+      "model_a": "voxcpm",
+      "model_b": "maya1",
+      "n": 200,
+      "score_a": 0.227256,
+      "score_b": 0.200559,
+      "incumbent": "maya1",
+      "challenger": "voxcpm",
+      "lcb": 0.009281,
+      "margin": 0.079944,
+      "winner": "tie"
+    },
+    {
+      "model_a": "gemini",
+      "model_b": "qwen3",
+      "n": 200,
+      "score_a": 0.238443,
+      "score_b": 0.186119,
+      "incumbent": "qwen3",
+      "challenger": "gemini",
+      "lcb": 0.033964,
+      "margin": 0.081388,
+      "winner": "tie"
+    },
+    {
+      "model_a": "openai",
+      "model_b": "parler",
+      "n": 200,
+      "score_a": 0.188535,
+      "score_b": 0.113833,
+      "incumbent": "parler",
+      "challenger": "openai",
+      "lcb": 0.058442,
+      "margin": 0.088617,
+      "winner": "tie"
+    },
+    {
+      "model_a": "openai",
+      "model_b": "qwen3",
+      "n": 200,
+      "score_a": 0.175831,
+      "score_b": 0.186612,
+      "incumbent": "openai",
+      "challenger": "qwen3",
+      "lcb": -0.004739,
+      "margin": 0.082417,
+      "winner": "tie"
+    },
+    {
+      "model_a": "gemini",
+      "model_b": "voxcpm",
+      "n": 200,
+      "score_a": 0.242037,
+      "score_b": 0.219265,
+      "incumbent": "voxcpm",
+      "challenger": "gemini",
+      "lcb": 0.005826,
+      "margin": 0.078074,
+      "winner": "tie"
+    },
+    {
+      "model_a": "openai",
+      "model_b": "voxcpm",
+      "n": 200,
+      "score_a": 0.184413,
+      "score_b": 0.227772,
+      "incumbent": "openai",
+      "challenger": "voxcpm",
+      "lcb": 0.026186,
+      "margin": 0.081559,
+      "winner": "tie"
+    },
+    {
+      "model_a": "parler",
+      "model_b": "maya1",
+      "n": 200,
+      "score_a": 0.113792,
+      "score_b": 0.215076,
+      "incumbent": "parler",
+      "challenger": "maya1",
+      "lcb": 0.085021,
+      "margin": 0.088621,
+      "winner": "tie"
+    },
+    {
+      "model_a": "gemini",
+      "model_b": "parler",
+      "n": 200,
+      "score_a": 0.247464,
+      "score_b": 0.106649,
+      "incumbent": "parler",
+      "challenger": "gemini",
+      "lcb": 0.121473,
+      "margin": 0.089335,
+      "winner": "gemini"
+    },
+    {
+      "model_a": "qwen3",
+      "model_b": "parler",
+      "n": 200,
+      "score_a": 0.196989,
+      "score_b": 0.108832,
+      "incumbent": "parler",
+      "challenger": "qwen3",
+      "lcb": 0.074458,
+      "margin": 0.089117,
+      "winner": "tie"
+    },
+    {
+      "model_a": "qwen3",
+      "model_b": "maya1",
+      "n": 200,
+      "score_a": 0.18869,
+      "score_b": 0.192291,
+      "incumbent": "qwen3",
+      "challenger": "maya1",
+      "lcb": -0.012792,
+      "margin": 0.081131,
+      "winner": "tie"
+    },
+    {
+      "model_a": "openai",
+      "model_b": "gemini",
+      "n": 200,
+      "score_a": 0.172817,
+      "score_b": 0.241813,
+      "incumbent": "openai",
+      "challenger": "gemini",
+      "lcb": 0.048938,
+      "margin": 0.082718,
+      "winner": "tie"
+    },
+    {
+      "model_a": "gemini",
+      "model_b": "maya1",
+      "n": 200,
+      "score_a": 0.244028,
+      "score_b": 0.184241,
+      "incumbent": "maya1",
+      "challenger": "gemini",
+      "lcb": 0.041448,
+      "margin": 0.081576,
+      "winner": "tie"
+    }
+  ],
+  "bradley_terry_naturalness": {
+    "rating": {
+      "gemini": 0.9425032831781989,
+      "maya1": -0.20851125093049372,
+      "openai": 0.11044086492696932,
+      "parler": -1.6033672117463305,
+      "qwen3": 0.6011451511579784,
+      "voxcpm": 0.1577891634136773
+    },
+    "ci95": {
+      "gemini": [
+        0.7621633447121478,
+        1.1382244295340178
+      ],
+      "maya1": [
+        -0.35355708723119694,
+        -0.0703081700709051
+      ],
+      "openai": [
+        -0.0491169759301712,
+        0.263321206209123
+      ],
+      "parler": [
+        -1.8196180738903314,
+        -1.4004504423854067
+      ],
+      "qwen3": [
+        0.4586969275429249,
+        0.7541067475857149
+      ],
+      "voxcpm": [
+        0.037749921469342126,
+        0.2768667467252104
+      ]
+    },
+    "win_matrix": [
+      [
+        0.0,
+        157.5,
+        141.5,
+        180.0,
+        118.5,
+        133.5
+      ],
+      [
+        42.5,
+        0.0,
+        79.5,
+        163.5,
+        60.5,
+        90.0
+      ],
+      [
+        58.5,
+        120.5,
+        0.0,
+        156.5,
+        82.5,
+        101.5
+      ],
+      [
+        20.0,
+        36.5,
+        43.5,
+        0.0,
+        11.0,
+        23.0
+      ],
+      [
+        81.5,
+        139.5,
+        117.5,
+        189.0,
+        0.0,
+        120.0
+      ],
+      [
+        66.5,
+        110.0,
+        98.5,
+        177.0,
+        80.0,
+        0.0
+      ]
+    ],
+    "models": [
+      "gemini",
+      "maya1",
+      "openai",
+      "parler",
+      "qwen3",
+      "voxcpm"
+    ]
+  },
+  "bradley_terry_composite": {
+    "rating": {
+      "gemini": 0.6460469559763053,
+      "maya1": 0.008467039511454366,
+      "openai": -0.12456833713959259,
+      "parler": -1.134659773803785,
+      "qwen3": 0.12320685760601045,
+      "voxcpm": 0.48150725784960713
+    },
+    "ci95": {
+      "gemini": [
+        0.4832259468531816,
+        0.8248485613683835
+      ],
+      "maya1": [
+        -0.1481200896070702,
+        0.16390980991304985
+      ],
+      "openai": [
+        -0.2817269794576634,
+        0.021992046592822345
+      ],
+      "parler": [
+        -1.3228904750697492,
+        -0.9640295980055017
+      ],
+      "qwen3": [
+        -0.021253627887640392,
+        0.2800631127750491
+      ],
+      "voxcpm": [
+        0.3416998992482201,
+        0.6218054253562062
+      ]
+    },
+    "win_matrix": [
+      [
+        0.0,
+        131.0,
+        137.5,
+        167.5,
+        126.0,
+        110.5
+      ],
+      [
+        69.0,
+        0.0,
+        103.0,
+        152.0,
+        97.5,
+        77.0
+      ],
+      [
+        62.5,
+        97.0,
+        0.0,
+        146.5,
+        81.5,
+        74.0
+      ],
+      [
+        32.5,
+        48.0,
+        53.5,
+        0.0,
+        47.0,
+        27.0
+      ],
+      [
+        74.0,
+        102.5,
+        118.5,
+        153.0,
+        0.0,
+        82.5
+      ],
+      [
+        89.5,
+        123.0,
+        126.0,
+        173.0,
+        117.5,
+        0.0
+      ]
+    ],
+    "models": [
+      "gemini",
+      "maya1",
+      "openai",
+      "parler",
+      "qwen3",
+      "voxcpm"
+    ]
+  }
+}

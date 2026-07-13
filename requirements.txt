@@ -1,0 +1,14 @@
+# Core: eval/scoring scripts (eval_adherence.py, eval_naturalness.py,
+# fit_and_report.py) and the closed-API generator (gen_closed.py).
+vocencebench[gemini,probes]
+httpx
+soundfile
+numpy
+
+# Each local-model generator needs its own model library, and some (VoxCPM2,
+# Parler-TTS, Maya1) are best run from a separate virtualenv due to dependency
+# conflicts between them -- see run_pipeline.sh and each gen_*.py's docstring.
+#   gen_voxcpm.py : voxcpm
+#   gen_parler.py : torch, transformers, parler-tts
+#   gen_qwen3.py  : torch, qwen_tts
+#   gen_maya1.py  : torch, transformers, snac
