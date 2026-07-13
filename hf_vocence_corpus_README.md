@@ -115,10 +115,9 @@ free-text buckets — evaluate on closeness, not exact string match.
 - [`vocencebench`](https://pypi.org/project/vocencebench/) — the eval library this
   corpus ships with ([source](https://github.com/vocence-78/vocencebench))
 - [`vocence_eval_corpus`](https://huggingface.co/datasets/vocence/vocence_eval_corpus) —
-  this same pool plus the specific 200-item balanced subset scored in the
-  `vocencearena` benchmark
-- [`vocence_eval_clips`](https://huggingface.co/datasets/vocence/vocence_eval_clips) —
-  generated audio + judge scores for that 200-item subset
+  the 200-item balanced subset of this pool actually scored in the `vocencearena`
+  benchmark, plus the generated audio, every per-clip judge manifest, and the
+  aggregated leaderboards/charts
 - [`vocencearena`](https://github.com/vocence-78/vocencearena) — the 7-model benchmark
   built on this corpus
 - [`vocence`](https://github.com/vocence-78/vocence) — the Bittensor subnet using this
