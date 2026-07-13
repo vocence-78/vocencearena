@@ -5,10 +5,8 @@ maya1, openai, parler-tts, elevenlabs) on 200 instruction-controlled prompts —
 matching a specific gender, age, pace, pitch, loudness, emotion, accent, and tone,
 not just reading text aloud.
 
-**Results:** [`results/leaderboard.md`](results/leaderboard.md) (6-model board) ·
-[`results/leaderboard_all.md`](results/leaderboard_all.md) (extended, +ElevenLabs) ·
-[`results/model_analysis.md`](results/model_analysis.md) (full per-model writeup) ·
-`results/report.html` (interactive charts — open in a browser)
+See [Results](#results) below for the leaderboard and charts, or jump straight to the
+[full per-model writeup](results/model_analysis.md) / [interactive report](results/report.html).
 
 **Raw data**, published on HuggingFace:
 [`vocence/vocence_corpus`](https://huggingface.co/datasets/vocence/vocence_corpus)
@@ -71,3 +69,56 @@ each `gen_*.py`'s docstring for the relevant env vars.
 | `eval_adherence.py` | Per-clip trait probes + tone + intelligibility gate |
 | `eval_naturalness.py` | Pairwise naturalness judging for one model pair |
 | `fit_and_report.py` | Combines cached scores into the geometric composite + Bradley-Terry leaderboard |
+
+## Results
+
+Ranked by **BT composite** — a Bradley-Terry fit over per-item adherence+naturalness
+wins, corrected for opponent strength. Zero means "as strong as the average model in
+this field," not "zero quality"; `mean_composite` is a diagnostic column only (it can
+be inflated by lopsided wins against a weak opponent) — don't rank by it.
+
+| Rank | Model | BT composite (95% CI) | Naturalness BT |
+|---|---|---|---|
+| 1 | **gemini** | 0.646 [0.48, 0.82] | 0.943 |
+| 2 | **voxcpm** | 0.482 [0.34, 0.62] | 0.158 |
+| 3 | **qwen3** | 0.123 [-0.02, 0.28] | 0.601 |
+| 4 | **maya1** | 0.009 [-0.15, 0.16] | -0.209 |
+| 5 | **openai** | -0.125 [-0.28, 0.02] | 0.110 |
+| 6 | **parler** | -1.135 [-1.32, -0.96] | -1.603 |
+
+<p align="center"><img src="results/charts/ranking_chart.png" alt="Final ranking — Bradley-Terry composite rating with 95% confidence intervals" width="620"></p>
+
+**Adherence, trait by trait** — darker blue = closer match to what was requested. The
+pale Emotion column is a shared weak spot across every model (an 8-way emotion
+taxonomy is hard to nail from one sentence); Accent is where the real separation
+between models happens.
+
+<p align="center"><img src="results/charts/trait_heatmap.png" alt="Adherence heatmap: six models by eight trait columns" width="660"></p>
+
+**Naturalness head-to-head** — row model's win share against the column model. This is
+the chart that exposes the "won the duel, lost the rank" pairs below: voxcpm loses its
+naturalness duel to qwen3 (33%) but still outranks it overall, on the strength of its
+adherence.
+
+<p align="center"><img src="results/charts/naturalness_matrix.png" alt="Naturalness head-to-head matrix, row model's win share vs. column model" width="560"></p>
+
+**Two patterns worth knowing:**
+
+1. **Accent is the single most decisive tiebreaker.** Every rank inversion relative to
+   raw naturalness (voxcpm over qwen3, maya1 over openai) traces back to qwen3/openai
+   collapsing to a generic accent regardless of what was requested, versus
+   voxcpm/maya1/gemini actually hitting it.
+2. **The geometric composite does real work.** Two pairs (voxcpm/qwen3, maya1/openai)
+   rank in the *opposite* order from their own head-to-head naturalness result — proof
+   one dimension can't carry the whole verdict.
+
+**ElevenLabs** is scored on a partial 51/200-clip sample (plan-capped voice-design
+quota) and reported as a separate extended board rather than folded into the primary
+ranking — its confidence interval is correspondingly wider:
+
+<p align="center"><img src="results/charts/ranking_chart_all.png" alt="Extended 7-model ranking including ElevenLabs, with wider confidence interval reflecting partial coverage" width="620"></p>
+
+Full per-model breakdown with judge-quote examples: [`results/model_analysis.md`](results/model_analysis.md).
+Raw tables: [`results/leaderboard.md`](results/leaderboard.md) ·
+[`results/leaderboard_all.md`](results/leaderboard_all.md). Interactive version with
+hover detail: `results/report.html`.
