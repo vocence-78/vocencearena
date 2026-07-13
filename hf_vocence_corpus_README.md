@@ -9,33 +9,32 @@ tags:
   - tts
   - prompttts
   - voice-instruction
-  - benchmark
   - corpus
-pretty_name: Vocence PromptTTS Eval Corpus
+pretty_name: Vocence PromptTTS Corpus
 size_categories:
   - n<1K
 ---
 
-# Dataset Card for vocence_eval_corpus
+# Dataset Card for vocence_corpus
 
 ## Dataset Summary
 
-A **PromptTTS** evaluation corpus: each item pairs a script to read aloud (`text`) with
-a natural-language voice instruction (`instruction`) describing a speaker across 8
-independent dimensions — age, gender, emotion, pitch, loudness, pace, accent, tone.
-Unlike plain TTS corpora, the point is *controllability*: a good system must render the
-requested voice attributes in **delivery**, since the script itself never states them
-in words. It is a general-purpose resource — usable for any PromptTTS evaluation, not
-tied to one benchmark or model set.
+The canonical **PromptTTS** prompt corpus behind the Vocence ecosystem: 496 items, each
+pairing a script to read aloud (`text`) with a natural-language voice instruction
+(`instruction`) that specifies a speaker across 8 independent, scoreable dimensions —
+age, gender, emotion, pitch, loudness, pace, accent, tone. A script never states a
+trait in words, so a TTS system must render the requested attributes in delivery, not
+just satisfy them in the text itself.
+
+This is the standalone, general-purpose corpus — one JSONL file, no audio, no
+benchmark-specific subsetting. Downstream consumers (the `vocencearena` 7-model
+benchmark, the `vocence` KOTH subnet's validator duels) select their own subsets from
+this pool as needed.
 
 - **Languages:** English
-- **Size:** 496 items (`benchmark_v1.jsonl`) + a 200-item balanced subset (`arena_200.jsonl`)
+- **Size:** 496 items
 - **Format:** JSON Lines, one object per line
-- **Related:** paired audio + judge scores at
-  [`vocence/vocence_eval_clips`](https://huggingface.co/datasets/vocence/vocence_eval_clips);
-  scoring library at [`vocencebench`](https://pypi.org/project/vocencebench/)
-  ([source](https://github.com/vocence-78/vocencebench)); a 7-model benchmark built on
-  this corpus at [`vocence-78/vocencearena`](https://github.com/vocence-78/vocencearena)
+- **File:** `benchmark_v1.jsonl`
 
 ## Dataset Structure
 
@@ -59,33 +58,27 @@ tied to one benchmark or model set.
 | Field | Type | Description |
 |---|---|---|
 | `id` | string | Stable item id (`vb-#####`) |
-| `text` | string | The script to be read aloud. Never names a trait in words — the model must convey it through delivery, not text |
+| `text` | string | The script to be read aloud. Never names a trait in words — the model must convey it through delivery |
 | `instruction` | string | One flowing, natural-language description of the requested voice, weaving in all 8 trait values (not a mechanical checklist) |
 | `traits` | object | The same instruction decomposed into 8 independently-scoreable fields: `age` (numeric years, e.g. `"30"`), `gender`, `emotion`, `pitch`, `loudness`, `pace`, `accent`, `tone` |
-| `category` | string | Naturalness stress category (see below) |
+| `category` | string | Naturalness stress category the script targets (general / emotion / questions / paralinguistics / syntax / pronunciation) |
 | `difficulty` | int | `0` easy / `1` normal / `2` hard (spoken numbers, dates, currency, URLs, tongue-twisters, code-switching, deeply nested clauses) |
 | `language` | string | BCP-47 language code (`en`) |
-
-### Data Splits
-
-| File | Rows | What it is |
-|---|---|---|
-| `benchmark_v1.jsonl` | 496 | The full generated pool |
-| `arena_200.jsonl` | 200 | A balanced subset of the pool above (50/50 gender, ~1/3 each difficulty tier, ~1/3 each age band, traits/emotion/accent/tone/pitch/loudness/pace as even as the pool allows) selected by a deterministic greedy-balance sampler — repeatedly picks whichever remaining item most reduces the current max/min imbalance across all tracked dimensions. This is the exact 200 items scored in the `vocencearena` benchmark. |
 
 ## Dataset Creation
 
 ### Curation Rationale
 
-Evaluating PromptTTS requires prompts that (a) genuinely stress every controllable
-dimension, (b) cover a spread of difficulty so intelligibility failures actually surface,
-and (c) never leak the answer — a script that says "she said angrily" would let a model
+Evaluating PromptTTS requires prompts that genuinely stress every controllable
+dimension, cover a spread of difficulty so intelligibility failures actually surface,
+and never leak the answer — a script that says "she said angrily" would let a model
 "pass" the emotion check on text alone, without the voice actually sounding angry. This
 corpus is built specifically to avoid that shortcut.
 
 ### Generation Process
 
-Built in two deterministic-then-generative stages (see `vocencebench.corpus_llm`):
+Built in two deterministic-then-generative stages (see `vocencebench.corpus_llm` in the
+[`vocencebench`](https://pypi.org/project/vocencebench/) library):
 
 1. **Trait-combination sampling** (fully deterministic, seeded): each of the 8 traits is
    drawn from its own independently-shuffled "balanced deck" so every value gets
@@ -99,11 +92,11 @@ Built in two deterministic-then-generative stages (see `vocencebench.corpus_llm`
    mechanically — plus a script matching the target difficulty tier that never names any
    attribute in words.
 
-Because the LLM's wording is stochastic, the specific generated text is **frozen**: the
-496-item result is written to `benchmark_v1.jsonl` once and pinned by content hash
-(`sha256`, in `vocencebench.corpus_llm.corpus_hash`), so it is the reproducible
+Because the LLM's wording is stochastic, the specific generated text is **frozen**: this
+496-item result was written to `benchmark_v1.jsonl` once and pinned by content hash
+(`sha256`, via `vocencebench.corpus_llm.corpus_hash`), so it is the reproducible
 artifact — regenerating from scratch would reproduce the same trait *combinations* but
-different wording, and is not how this specific corpus is meant to be reproduced.
+different wording.
 
 ### Source Data
 
@@ -114,11 +107,22 @@ corpora.
 
 ## Considerations for Using the Data
 
-- The 200-item `arena_200.jsonl` subset is what's actually scored in the published
-  `vocencearena` results — use `benchmark_v1.jsonl` directly if you want the full pool
-  or a different sampling.
-- `age` values are numeric (regression-scored against a target ± tolerance), not
-  free-text buckets — a system should be evaluated on closeness, not exact string match.
+`age` values are numeric (regression-scored against a target ± tolerance), not
+free-text buckets — evaluate on closeness, not exact string match.
+
+## Related
+
+- [`vocencebench`](https://pypi.org/project/vocencebench/) — the eval library this
+  corpus ships with ([source](https://github.com/vocence-78/vocencebench))
+- [`vocence_eval_corpus`](https://huggingface.co/datasets/vocence/vocence_eval_corpus) —
+  this same pool plus the specific 200-item balanced subset scored in the
+  `vocencearena` benchmark
+- [`vocence_eval_clips`](https://huggingface.co/datasets/vocence/vocence_eval_clips) —
+  generated audio + judge scores for that 200-item subset
+- [`vocencearena`](https://github.com/vocence-78/vocencearena) — the 7-model benchmark
+  built on this corpus
+- [`vocence`](https://github.com/vocence-78/vocence) — the Bittensor subnet using this
+  corpus for validator duels
 
 ## Licensing Information
 

@@ -19,7 +19,7 @@ letting either one hide a failure in the other.
   7-model PromptTTS benchmark (gemini, voxcpm, qwen3, maya1, openai, parler-tts,
   elevenlabs) on 200 instruction-controlled prompts, ranked by a Bradley-Terry fit
   over vocencebench's composite scores. Results, code, and raw data
-  ([`vocence_eval_clips`](https://huggingface.co/datasets/vocence/vocence_eval_clips),
+  ([`vocence_corpus`](https://huggingface.co/datasets/vocence/vocence_corpus),
   [`vocence_eval_corpus`](https://huggingface.co/datasets/vocence/vocence_eval_corpus))
   all live here.
 

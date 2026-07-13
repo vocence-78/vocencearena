@@ -10,12 +10,12 @@ not just reading text aloud.
 [`results/model_analysis.md`](results/model_analysis.md) (full per-model writeup) ·
 `results/report.html` (interactive charts — open in a browser)
 
-**Raw data:** the 1,400 generated audio clips + per-clip judge outputs are published as
-[`vocence/vocence_eval_clips`](https://huggingface.co/datasets/vocence/vocence_eval_clips)
-on HuggingFace; the prompt corpus (both the full 496-prompt pool and the 200-item
-balanced subset scored here) is published separately as
-[`vocence/vocence_eval_corpus`](https://huggingface.co/datasets/vocence/vocence_eval_corpus).
-This repo holds the code and the aggregated results/reports.
+**Raw data**, published on HuggingFace:
+[`vocence/vocence_corpus`](https://huggingface.co/datasets/vocence/vocence_corpus)
+(the raw 496-prompt pool, no eval data) and
+[`vocence/vocence_eval_corpus`](https://huggingface.co/datasets/vocence/vocence_eval_corpus)
+(the 200-item subset actually scored here, the 1,400 generated audio clips, every
+per-clip judge manifest, and the aggregated results/charts). This repo holds the code.
 
 ## Methodology
 
