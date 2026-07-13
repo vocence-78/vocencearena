@@ -249,6 +249,41 @@ adding an $(n{+}1)$-th system to an $n$-system study costs one generation pass p
 $n$ new pairwise runs---no recomputation of existing scores.
 \end{description}
 
+\subsection{Why absolute adherence but pairwise naturalness?}
+\label{sec:dual}
+
+The framework's central structural choice is that adherence and naturalness are
+measured in \emph{different modes}---and the reason is that they are different kinds
+of question.
+
+An adherence question has a per-clip ground truth: the instruction requested
+\emph{female}, \emph{fast}, \emph{Indian}; a given clip either realizes each value or
+does not, \emph{independently of any other system}. Two systems can both be right.
+Forcing such a trait through a pairwise preference (``which clip sounds more
+Indian?'') would manufacture a zero-sum difference where none exists---when both
+clips match, the judge must still pick a winner, converting measurement precision
+into coin-flip noise exactly where the measurement could be exact. Scoring adherence
+absolutely also makes it a cacheable property of the clip: each clip is probed
+\emph{once}, and the result is reused in every pairing it later appears in, so
+adherence cost scales as $O(n \cdot \text{items})$ for $n$ systems rather than
+$O(n^2 \cdot \text{items})$---the practical basis of P6.
+
+Naturalness is the opposite case: it has no ground truth and no stable absolute
+scale. Absolute opinion-style ratings of a single clip are known to compress near
+the top of the quality range and to drift with context, whereas ``which of these two
+sounds more human?'' is a far more stable elicitation---which is why preference-based
+leaderboards dominate wherever quality differences are subtle~\cite{chiang2024chatbot}.
+So naturalness is measured in its natural, comparative mode, accepting the
+$O(n^2)$ pair cost that the caching of absolute facets offsets.
+
+The two modes re-join at the item level: for a given pair of systems and item, each
+side's cached absolute desirabilities and its naturalness score from this pair's
+comparison enter one composite (\S\ref{sec:composite}), and everything
+downstream---the duel decision, the BT ranking---consumes only these per-item
+composites. The dual structure is thus invisible to the aggregation layer; it exists
+purely so that each facet is measured by the most reliable instrument that exists
+for it.
+
 \subsection{Corpus construction}
 \label{sec:corpus}
 
@@ -333,6 +368,18 @@ The one holistic trait, \emph{tone}, admits no reliable objective probe; it is
 scored by a single-clip absolute judge call (0--3 rubric, normalized by $3$) at
 temperature $0$. Probes are versioned by pinning the library release, which pins the
 underlying checkpoints; \S\ref{sec:artifacts} analyzes their failure modes.
+
+Every instrument---rule-based acoustic buckets, classifier hits, a regression with
+tolerance, and two judge rubrics---is deliberately mapped onto the \emph{same}
+$[0,1]$ desirability scale, where $1$ means ``the requested attribute is fully
+realized'' and $0$ means ``absent or wrong,'' before any aggregation occurs. This
+commensurability step is what makes the composite meaningful: mixing raw
+heterogeneous scales (a WER, a log-probability, a 0--3 rubric, a win indicator) in a
+weighted sum lets whichever quantity has the largest variance dominate the total
+regardless of intent (\S\ref{sec:intro}), whereas identically-scaled desirabilities
+enter the geometric mean symmetrically, and only the \emph{shape} of the aggregation
+(compensatory vs.\ not) remains as a design choice---which \S\ref{sec:composite}
+then makes explicitly.
 
 \subsection{Pairwise naturalness}
 \label{sec:naturalness}
