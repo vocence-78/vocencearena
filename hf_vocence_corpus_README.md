@@ -1,5 +1,5 @@
 ---
-license: other
+license: mit
 language:
   - en
 task_categories:
@@ -130,5 +130,4 @@ free-text buckets — evaluate on closeness, not exact string match.
 
 ## Licensing Information
 
-Prompt text and instructions were LLM-generated for this corpus. License placeholder —
-**needs to be filled in before publishing**.
+MIT. Prompt text and instructions were LLM-generated for this corpus.

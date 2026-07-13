@@ -1,5 +1,5 @@
 ---
-license: other
+license: mit
 language:
   - en
 task_categories:
@@ -96,7 +96,7 @@ methodology, with real examples: `results/model_analysis.md`.
 
 ## Licensing Information
 
-Audio clips were generated via each provider's TTS API/model (OpenAI, Google Gemini,
-ElevenLabs, and the open-weight models). Check each provider's terms before reusing
-generated audio commercially — **this needs to be filled in before publishing**;
-license above is a placeholder.
+MIT for the manifests, scores, results, and code that produced them. Audio clips were
+generated via each provider's TTS API/model (OpenAI, Google Gemini, ElevenLabs, and the
+open-weight models) — the underlying generated audio itself remains subject to each
+provider's own usage terms independent of this repo's license.
